@@ -57,10 +57,22 @@ impl Plugin for ColliderTransformPlugin {
             .get_schedule_mut(PhysicsSchedule)
             .expect("add PhysicsSchedule first");
 
-        // Update child collider positions before narrow phase collision detection.
+        // Update child collider positions before narrow phase collision detection,
+        // for bodies moved since the last step (by the user, or by spawning).
         // Only traverses trees with `AncestorMarker<ColliderMarker>`.
         physics_schedule
             .add_systems(update_child_collider_position.in_set(PhysicsStepSystems::First));
+
+        // Update them again as soon as the solver has written back the new body poses,
+        // so that everything after the solver sees child colliders where their bodies are:
+        // collision events, and the AABB update at the end of the step, which sweeps
+        // each collider along its velocity for speculative collision. Without this,
+        // child colliders would lag their bodies by one step until the next `First`.
+        physics_schedule.add_systems(
+            update_child_collider_position
+                .after(SolverSystems::Finalize)
+                .in_set(PhysicsStepSystems::Solver),
+        );
     }
 }
 
